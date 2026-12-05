@@ -12,7 +12,7 @@ x-otel-env: &otel-env
 services:
   mysql:
     container_name: mysql
-    image: 'mysql:8.4.13'
+    image: 'mysql:26.10.0'
     environment:
       MYSQL_USER: restadmin
       MYSQL_PASSWORD: password
@@ -349,7 +349,7 @@ services:
   # ---------------------------------------------------------------------------
   otel-collector:
     container_name: otel-collector
-    image: otel/opentelemetry-collector-contrib:0.165.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     profiles:
       - observability
     command:
@@ -366,7 +366,7 @@ services:
 
   elasticsearch:
     container_name: elasticsearch
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.6
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
     profiles:
       - observability
     environment:
@@ -382,7 +382,7 @@ services:
 
   kibana:
     container_name: kibana
-    image: docker.elastic.co/kibana/kibana:9.5.6
+    image: docker.elastic.co/kibana/kibana:9.5.7
     profiles:
       - observability
     environment:
@@ -398,7 +398,7 @@ services:
 
   apm-server:
     container_name: apm-server
-    image: docker.elastic.co/apm/apm-server:9.5.6
+    image: docker.elastic.co/apm/apm-server:9.5.7
     profiles:
       - observability
     environment:
