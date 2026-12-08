@@ -398,7 +398,7 @@ services:
 
   apm-server:
     container_name: apm-server
-    image: docker.elastic.co/apm/apm-server:9.5.7
+    image: docker.elastic.co/apm/apm-server:9.6.0
     profiles:
       - observability
     environment:
