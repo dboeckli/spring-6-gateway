@@ -5,6 +5,7 @@ run-name: >
   
 env:
   JAVA_VERSION: 25  
+  MAVEN_ARGS: "-Daether.connector.http.retryHandler.count=5"
 
 on:
   push:
@@ -43,7 +44,6 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'liberica'
-          cache: 'maven'
           server-id: github # Value of the distributionManagement/repository/id field of the pom.xml.
           settings-path: ${{ github.workspace }} # location for the settings.xml file
 
