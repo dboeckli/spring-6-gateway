@@ -73,7 +73,7 @@
     <springdoc-openapi-maven-plugin.version>1.6</springdoc-openapi-maven-plugin.version>
     <openapi.server.url>http://localhost:8080</openapi.server.url>
 
-    <wiremock.version>4.4.3</wiremock.version>
+    <wiremock.version>4.4.5</wiremock.version>
 
     <!-- Sonar -->
     <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
