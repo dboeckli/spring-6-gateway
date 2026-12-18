@@ -39,16 +39,6 @@ jobs:
         with:
           shfmt-version: 3.15.0
 
-      - name: Set up java
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          java-version: ${{ env.JAVA_VERSION }}
-          distribution: 'liberica'
-          cache: 'maven'
-          cache-read-only: true
-          server-id: github # Value of the distributionManagement/repository/id field of the pom.xml.
-          settings-path: ${{ github.workspace }} # location for the settings.xml file
-
       - name: Verify Variables and Secrets
         env:
           DOCKER_USER: ${{ vars.DOCKER_USER }}
