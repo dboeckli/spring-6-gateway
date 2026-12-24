@@ -5,6 +5,7 @@ spring:
         active:
           - app
           - observability
+          - busybox
 
 management:
   otlp:
