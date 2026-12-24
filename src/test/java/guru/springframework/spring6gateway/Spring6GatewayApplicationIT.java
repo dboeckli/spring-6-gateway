@@ -21,7 +21,7 @@ class Spring6GatewayApplicationIT {
     @Container
     static final ComposeContainer COMPOSE_CONTAINER = ComposeTestSupport
         .composeContainer(Spring6GatewayApplicationIT.class, ComposeTestSupport.APP_PROFILE,
-                ComposeTestSupport.OBSERVABILITY_PROFILE)
+                ComposeTestSupport.OBSERVABILITY_PROFILE, ComposeTestSupport.BUSYBOX_PROFILE)
         .withExposedService(ComposeTestSupport.AUTH_SERVER_SERVICE, ComposeTestSupport.AUTH_SERVER_PORT,
                 Wait.forHttp("/actuator/health/readiness")
                     .forPort(ComposeTestSupport.AUTH_SERVER_PORT)

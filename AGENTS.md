@@ -51,7 +51,8 @@ is needed here. On a normal host (Windows/CI) this does not apply either.
   not run during `verify`'s failsafe phase and vice versa.
 - Unit tests use WireMock to simulate the upstream services. Integration tests start `compose.yaml`
   via Testcontainers `ComposeContainer` and its profiles: `RouterConfigIT` uses only the `app`
-  profile (with services needed for the routes), `Spring6GatewayApplicationIT` starts `app` and `observability`.
+  profile (with services needed for the routes), `Spring6GatewayApplicationIT` starts `app`, `observability`
+  and `busybox` (readiness).
 - The integration tests need `host.docker.internal` to resolve to `127.0.0.1` on
   Windows (Docker Desktop writes it to the `hosts` file, often on the LAN IP where the mapped port
   is unreachable → connection timeout). Fix: `C:\Windows\System32\drivers\etc\hosts` with

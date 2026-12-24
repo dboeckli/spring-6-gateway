@@ -6,3 +6,13 @@ spring:
       # spring-boot:stop closes the context, so the containers would otherwise
       # keep running after the build.
       lifecycle-management: start-only
+      # Minimal set needed for OpenAPI aggregation (plus their depends_on
+      # services mysql/kafka/mongo). Observability, drinks and busybox are not
+      # started.
+      start:
+        arguments:
+          - auth-server
+          - rest-mvc
+          - reactive
+          - reactive-mongo
+          - data-rest

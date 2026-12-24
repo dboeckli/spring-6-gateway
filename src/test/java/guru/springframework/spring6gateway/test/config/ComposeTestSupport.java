@@ -20,6 +20,8 @@ public final class ComposeTestSupport {
 
     public static final String OBSERVABILITY_PROFILE = "observability";
 
+    public static final String BUSYBOX_PROFILE = "busybox";
+
     public static final String MYSQL_SERVICE = "mysql";
 
     public static final int MYSQL_PORT = 3306;
