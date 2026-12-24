@@ -177,7 +177,7 @@ The gateway and the upstream services export telemetry (traces, metrics, logs) t
 OTLP via the OpenTelemetry collector. Start the opt-in `observability` compose profile:
 
 ```bash
-docker compose --profile observability up -d
+docker compose --profile app --profile observability up -d
 ```
 
 GUIs / endpoints (from the host):

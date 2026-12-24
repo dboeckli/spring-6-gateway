@@ -204,6 +204,18 @@
       <scope>test</scope>
     </dependency>
 
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+
   </dependencies>
 
   <repositories>
@@ -805,6 +817,8 @@
               <workingDirectory>${project.basedir}</workingDirectory>
               <arguments>
                 <argument>compose</argument>
+                <argument>--profile</argument>
+                <argument>app</argument>
                 <argument>--profile</argument>
                 <argument>observability</argument>
                 <argument>down</argument>

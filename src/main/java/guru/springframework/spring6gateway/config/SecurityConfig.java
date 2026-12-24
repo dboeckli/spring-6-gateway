@@ -16,8 +16,10 @@ import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.SupplierReactiveJwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
@@ -103,7 +105,17 @@ public class SecurityConfig {
 
     @Bean
     ReactiveJwtDecoder jwtDecoder(WebClient.Builder webClientBuilder,
-            @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") String issuerUri) {
+            @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:}") String issuerUri,
+            @Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri:}") String jwkSetUri) {
+        if (StringUtils.hasText(jwkSetUri)) {
+            NimbusReactiveJwtDecoder decoder = NimbusReactiveJwtDecoder.withJwkSetUri(jwkSetUri)
+                .webClient(webClientBuilder.build())
+                .build();
+            if (StringUtils.hasText(issuerUri)) {
+                decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuerUri));
+            }
+            return decoder;
+        }
         return new SupplierReactiveJwtDecoder(() -> NimbusReactiveJwtDecoder.withIssuerLocation(issuerUri)
             .webClient(webClientBuilder.build())
             .build());

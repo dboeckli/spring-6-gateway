@@ -11,7 +11,8 @@ x-otel-env: &otel-env
 
 services:
   mysql:
-    container_name: mysql
+    profiles:
+      - app
     image: 'mysql:26.10.0'
     environment:
       MYSQL_USER: restadmin
@@ -19,7 +20,7 @@ services:
       MYSQL_DATABASE: restmvcdb
       MYSQL_ROOT_PASSWORD: verysecret
     ports:
-      - "3306:3306"
+      - "${MYSQL_HOST_PORT:-3306}:3306"
     expose:
       - "3306"
     healthcheck:
@@ -30,8 +31,9 @@ services:
       start_period: 30s
 
   kafka:
+    profiles:
+      - app
     image: apache/kafka:4.4.0
-    container_name: kafka
     environment:
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_NODE_ID: 1
@@ -46,7 +48,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
     ports:
-      - "9092:9092"
+      - "${KAFKA_HOST_PORT:-9092}:9092"
     healthcheck:
       test: [ "CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1" ]
       interval: 20s
@@ -55,13 +57,14 @@ services:
       start_period: 60s
       
   mongo:
-    container_name: mongo
+    profiles:
+      - app
     image: mongo:9.0.9
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: secret
     ports:
-      - "27017:27017"
+      - "${MONGO_HOST_PORT:-27017}:27017"
     expose: 
       - 27017
     healthcheck:
@@ -72,17 +75,18 @@ services:
       start_period: 40s
       
   auth-server:
-    container_name: auth-server
+    profiles:
+      - app
     image: domboeckli/spring-6-auth-server:0.0.11-snapshot
     ports:
-      - "9000:9000"
+      - "${AUTH_SERVER_HOST_PORT:-9000}:9000"
     expose:
       - 9000
     environment:
       <<: *otel-env
       MANAGEMENT_LOGGING_EXPORT_OTLP_ENABLED: "true"
       MANAGEMENT_OPENTELEMETRY_LOGGING_EXPORT_OTLP_ENDPOINT: http://otel-collector:4318/v1/logs
-      SPRING_SECURITY_OAUTH2_AUTHORIZATION_SERVER_ISSUER: "http://host.docker.internal:9000"
+      SPRING_SECURITY_OAUTH2_AUTHORIZATION_SERVER_ISSUER: "http://host.docker.internal:${AUTH_SERVER_HOST_PORT:-9000}"
     depends_on:
       otel-collector:
         condition: service_started
@@ -91,18 +95,21 @@ services:
       - "host.docker.internal:host-gateway"
   
   rest-mvc:
-    container_name: rest-mvc
+    profiles:
+      - app
     image: domboeckli/spring-6-rest-mvc:0.0.4-snapshot
     ports:
-      - "8081:8081"
+      - "${REST_MVC_HOST_PORT:-8081}:8081"
     expose:
       - 8081
     environment:
       <<: *otel-env
       MANAGEMENT_LOGGING_EXPORT_OTLP_ENABLED: "true"
       MANAGEMENT_OPENTELEMETRY_LOGGING_EXPORT_OTLP_ENDPOINT: http://otel-collector:4318/v1/logs
+      SPRING_DOCKER_COMPOSE_ENABLED: "false"
       SPRING_PROFILES_ACTIVE: mysql
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://host.docker.internal:9000
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: "http://host.docker.internal:${AUTH_SERVER_HOST_PORT:-9000}"
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-server:9000/oauth2/jwks
       SECURITY_AUTH_SERVER_HEALTH_URL: http://auth-server:9000
       SERVER_PORT: 8081
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/restmvcdb
@@ -131,7 +138,8 @@ services:
   # Each service overrides its Kafka bootstrap (default is [::1]:29092) to the in-network broker
   # and disables Spring Boot Docker Compose (it must not spawn its own broker inside the container).
   cold-micro-service:
-    container_name: cold-micro-service
+    profiles:
+      - app
     image: domboeckli/spring-6-cold-micro-service:0.0.1-snapshot
     depends_on:
       kafka:
@@ -141,7 +149,7 @@ services:
         condition: service_started
         required: false
     ports:
-      - "8091:8081"
+      - "${COLD_MICRO_SERVICE_HOST_PORT:-8091}:8081"
     environment:
       <<: *otel-env
       MANAGEMENT_LOGGING_EXPORT_OTLP_ENABLED: "true"
@@ -150,7 +158,8 @@ services:
       SPRING_APPLICATION_JSON: '{"spring":{"kafka":{"bootstrap-servers":"kafka:9092","admin":{"properties":{"bootstrap-servers":"kafka:9092"}},"consumer":{"bootstrap-servers":"kafka:9092"},"producer":{"bootstrap-servers":"kafka:9092"}}}}'
 
   cool-micro-service:
-    container_name: cool-micro-service
+    profiles:
+      - app
     image: domboeckli/spring-6-cool-micro-service:0.0.1-snapshot
     depends_on:
       kafka:
@@ -160,7 +169,7 @@ services:
         condition: service_started
         required: false
     ports:
-      - "8092:8082"
+      - "${COOL_MICRO_SERVICE_HOST_PORT:-8092}:8082"
     environment:
       <<: *otel-env
       MANAGEMENT_LOGGING_EXPORT_OTLP_ENABLED: "true"
@@ -169,7 +178,8 @@ services:
       SPRING_APPLICATION_JSON: '{"spring":{"kafka":{"bootstrap-servers":"kafka:9092","admin":{"properties":{"bootstrap-servers":"kafka:9092"}},"consumer":{"bootstrap-servers":"kafka:9092"},"producer":{"bootstrap-servers":"kafka:9092"}}}}'
 
   icecold-micro-service:
-    container_name: icecold-micro-service
+    profiles:
+      - app
     image: domboeckli/spring-6-icecold-micro-service:0.0.1-snapshot
     depends_on:
       kafka:
@@ -179,7 +189,7 @@ services:
         condition: service_started
         required: false
     ports:
-      - "8090:8080"
+      - "${ICECOLD_MICRO_SERVICE_HOST_PORT:-8090}:8080"
     environment:
       <<: *otel-env
       MANAGEMENT_LOGGING_EXPORT_OTLP_ENABLED: "true"
@@ -188,17 +198,19 @@ services:
       SPRING_APPLICATION_JSON: '{"spring":{"kafka":{"bootstrap-servers":"kafka:9092","admin":{"properties":{"bootstrap-servers":"kafka:9092"}},"consumer":{"bootstrap-servers":"kafka:9092"},"producer":{"bootstrap-servers":"kafka:9092"}}}}'
 
   reactive-mongo:
-    container_name: reactive-mongo
+    profiles:
+      - app
     image: domboeckli/spring-6-reactive-mongo:0.0.1-snapshot
     ports:
-      - "8083:8083"
+      - "${REACTIVE_MONGO_HOST_PORT:-8083}:8083"
     expose:
       - 8083
     environment:
       <<: *otel-env
       MANAGEMENT_LOGGING_EXPORT_OTLP_ENABLED: "true"
       MANAGEMENT_OPENTELEMETRY_LOGGING_EXPORT_OTLP_ENDPOINT: http://otel-collector:4318/v1/logs
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://host.docker.internal:9000
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: "http://host.docker.internal:${AUTH_SERVER_HOST_PORT:-9000}"
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-server:9000/oauth2/jwks
       SECURITY_AUTH_SERVER_HEALTH_URL: http://auth-server:9000
       SERVER_PORT: 8083
       SPRING_MONGODB_URI: mongodb://root:secret@mongo:27017/sfg?authSource=admin
@@ -219,17 +231,19 @@ services:
       - "host.docker.internal:host-gateway"      
 
   reactive:
-    container_name: reactive
+    profiles:
+      - app
     image: domboeckli/spring-6-reactive:0.0.1-snapshot
     ports:
-      - "8082:8082"
+      - "${REACTIVE_HOST_PORT:-8082}:8082"
     expose:
       - 8082
     environment:
       <<: *otel-env
       MANAGEMENT_LOGGING_EXPORT_OTLP_ENABLED: "true"
       MANAGEMENT_OPENTELEMETRY_LOGGING_EXPORT_OTLP_ENDPOINT: http://otel-collector:4318/v1/logs
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://host.docker.internal:9000
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: "http://host.docker.internal:${AUTH_SERVER_HOST_PORT:-9000}"
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-server:9000/oauth2/jwks
       SECURITY_AUTH_SERVER_HEALTH_URL: http://auth-server:9000
       SERVER_PORT: 8082
     depends_on:
@@ -243,10 +257,11 @@ services:
       - "host.docker.internal:host-gateway" 
       
   data-rest:
-    container_name: data-rest
+    profiles:
+      - app
     image: domboeckli/spring-6-data-rest:0.0.1-snapshot
     ports:
-      - "8084:8084"
+      - "${DATA_REST_HOST_PORT:-8084}:8084"
     expose:
       - 8084
     environment:
@@ -265,8 +280,9 @@ services:
       - "host.docker.internal:host-gateway"
   
   busybox:
+    profiles:
+      - app
     image: busybox:1.38.0
-    container_name: busybox
     depends_on:
       auth-server:
         condition: service_started
@@ -342,13 +358,12 @@ services:
   # Not started by default, so spring-boot:run without the profile and the
   # integration tests (RouterConfigIT) are unaffected.
   #
-  # Activate:  docker compose --profile observability up -d
+  # Activate:  docker compose --profile app --profile observability up -d
   #        or  SPRING_PROFILES_ACTIVE=with_docker_compose,observability (see .run config)
   # UIs: Kibana http://localhost:5601 (APM + Discover), Elasticsearch http://localhost:9200
   # OTLP intake (from the host, e.g. the gateway): grpc :4317, http :4318
   # ---------------------------------------------------------------------------
   otel-collector:
-    container_name: otel-collector
     image: otel/opentelemetry-collector-contrib:0.167.0
     profiles:
       - observability
@@ -357,15 +372,14 @@ services:
     volumes:
       - ./monitoring/otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
     ports:
-      - "4317:4317"
-      - "4318:4318"
+      - "${OTEL_COLLECTOR_GRPC_HOST_PORT:-4317}:4317"
+      - "${OTEL_COLLECTOR_HTTP_HOST_PORT:-4318}:4318"
     depends_on:
       - apm-server
       - elasticsearch
     restart: unless-stopped
 
   elasticsearch:
-    container_name: elasticsearch
     image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0
     profiles:
       - observability
@@ -377,11 +391,10 @@ services:
     volumes:
       - elasticsearch-data:/usr/share/elasticsearch/data
     ports:
-      - "9200:9200"
+      - "${ELASTICSEARCH_HOST_PORT:-9200}:9200"
     restart: unless-stopped
 
   kibana:
-    container_name: kibana
     image: docker.elastic.co/kibana/kibana:9.6.0
     profiles:
       - observability
@@ -391,13 +404,12 @@ services:
       I18N_DETECTBROWSERLOCALE: "false"
       telemetry.optIn: "false"
     ports:
-      - "5601:5601"
+      - "${KIBANA_HOST_PORT:-5601}:5601"
     depends_on:
       - elasticsearch
     restart: unless-stopped
 
   apm-server:
-    container_name: apm-server
     image: docker.elastic.co/apm/apm-server:9.6.0
     profiles:
       - observability
@@ -410,7 +422,7 @@ services:
       apm-server.otlp.http.enabled: "true"
       apm-server.otlp.http.host: 0.0.0.0:8200
     ports:
-      - "8200:8200"
+      - "${APM_SERVER_HOST_PORT:-8200}:8200"
     depends_on:
       - elasticsearch
     restart: unless-stopped
