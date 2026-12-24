@@ -32,7 +32,7 @@ truth; a Bruno collection is derived from them in `restRequests/bruno/` (see its
 
 ### OpenAPI generation (Maven)
 
-The Maven build starts the application with the `with_docker_compose` profile and writes:
+The Maven build starts the application with the `compose` profile and writes:
 
 - `target/openapi/openapi.json` (gateway/actuator spec)
 - `target/openapi/openapi-spring-6-{rest-mvc,reactive,reactive-mongo,data-rest,auth-server}.json` (service groups)

@@ -359,7 +359,7 @@ services:
   # integration tests (RouterConfigIT) are unaffected.
   #
   # Activate:  docker compose --profile app --profile observability up -d
-  #        or  SPRING_PROFILES_ACTIVE=with_docker_compose,observability (see .run config)
+  #        or  SPRING_PROFILES_ACTIVE=compose,observability (see .run config)
   # UIs: Kibana http://localhost:5601 (APM + Discover), Elasticsearch http://localhost:9200
   # OTLP intake (from the host, e.g. the gateway): grpc :4317, http :4318
   # ---------------------------------------------------------------------------
