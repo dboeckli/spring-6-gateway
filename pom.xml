@@ -204,6 +204,18 @@
       <scope>test</scope>
     </dependency>
 
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+
   </dependencies>
 
   <repositories>
@@ -697,7 +709,7 @@
               <!-- 1000 milliseconds is default -->
               <maxAttempts>240</maxAttempts>
               <!-- 30 attempts is default, combined with wait it results to 30 sec. We wait 720 seconds. -->
-              <profiles>with_docker_compose,maven-build</profiles>
+              <profiles>compose,maven-build</profiles>
               <arguments>
                 <argument>-Xmx1024m</argument>
                 <argument>--server.port=${tomcat.http.port}</argument>
@@ -805,6 +817,8 @@
               <workingDirectory>${project.basedir}</workingDirectory>
               <arguments>
                 <argument>compose</argument>
+                <argument>--profile</argument>
+                <argument>app</argument>
                 <argument>--profile</argument>
                 <argument>observability</argument>
                 <argument>down</argument>

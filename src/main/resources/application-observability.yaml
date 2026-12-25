@@ -2,7 +2,10 @@ spring:
   docker:
     compose:
       profiles:
-        active: observability
+        active:
+          - app
+          - observability
+          - busybox
 
 management:
   otlp:

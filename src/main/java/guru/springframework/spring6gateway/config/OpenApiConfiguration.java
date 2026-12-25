@@ -136,52 +136,50 @@ public class OpenApiConfiguration {
     @Bean
     public GroupedOpenApi mvcRestApi(
             @Qualifier("customGlobalHeaderOpenApiCustomizer") OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
-        return groupedOpenApi("spring-6-rest-mvc", "Spring 6 Rest MVC Rest-API", "/api/v1", mvcUrl, "Rest MVC", "/api",
-                true, customGlobalHeaderOpenApiCustomizer);
+        return groupedOpenApi(new GroupedApiSpec("spring-6-rest-mvc", "Spring 6 Rest MVC Rest-API", "/api/v1", mvcUrl,
+                "Rest MVC", "/api", true), customGlobalHeaderOpenApiCustomizer);
     }
 
     @Bean
     public GroupedOpenApi reactiveRestApi(
             @Qualifier("customGlobalHeaderOpenApiCustomizer") OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
-        return groupedOpenApi("spring-6-reactive", "Spring 6 Reactive Rest-API", "/api/v2", reactiveUrl,
-                "Rest Reactive", "/api", true, customGlobalHeaderOpenApiCustomizer);
+        return groupedOpenApi(new GroupedApiSpec("spring-6-reactive", "Spring 6 Reactive Rest-API", "/api/v2",
+                reactiveUrl, "Rest Reactive", "/api", true), customGlobalHeaderOpenApiCustomizer);
     }
 
     @Bean
     public GroupedOpenApi reactiveMongoRestApi(
             @Qualifier("customGlobalHeaderOpenApiCustomizer") OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
-        return groupedOpenApi("spring-6-reactive-mongo", "Spring 6 Reactive Mongo Rest-API", "/api/v3",
-                reactiveMongoUrl, "Rest Reactive Mongo", "/api", true, customGlobalHeaderOpenApiCustomizer);
+        return groupedOpenApi(new GroupedApiSpec("spring-6-reactive-mongo", "Spring 6 Reactive Mongo Rest-API",
+                "/api/v3", reactiveMongoUrl, "Rest Reactive Mongo", "/api", true), customGlobalHeaderOpenApiCustomizer);
     }
 
     @Bean
     public GroupedOpenApi dataRestMongoRestApi(
             @Qualifier("customGlobalHeaderOpenApiCustomizer") OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
-        return groupedOpenApi("spring-6-data-rest", "Spring 6 Data Rest Rest-API", "/api/v4", dataRestUrl,
-                "Rest Data-Rest", "/api", true, customGlobalHeaderOpenApiCustomizer);
+        return groupedOpenApi(new GroupedApiSpec("spring-6-data-rest", "Spring 6 Data Rest Rest-API", "/api/v4",
+                dataRestUrl, "Rest Data-Rest", "/api", true), customGlobalHeaderOpenApiCustomizer);
     }
 
     @Bean
     public GroupedOpenApi authRestApi(
             @Qualifier("customGlobalHeaderOpenApiCustomizer") OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
-        return groupedOpenApi("spring-6-auth-server", "Spring 6 Auth Server Rest-API", "/oauth2/v3", authServerUrl,
-                "Rest Auth Server", "/oauth2", false, customGlobalHeaderOpenApiCustomizer);
+        return groupedOpenApi(new GroupedApiSpec("spring-6-auth-server", "Spring 6 Auth Server Rest-API", "/oauth2/v3",
+                authServerUrl, "Rest Auth Server", "/oauth2", false), customGlobalHeaderOpenApiCustomizer);
     }
 
-    private GroupedOpenApi groupedOpenApi(String group, String displayName, String pathPrefix, String upstreamUrl,
-            String serverDescription, String actuatorPrefix, boolean rewriteOauth2Urls,
-            OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
+    private GroupedOpenApi groupedOpenApi(GroupedApiSpec spec, OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
         return GroupedOpenApi.builder()
-            .group(group)
+            .group(spec.group())
             .addOpenApiCustomizer(customGlobalHeaderOpenApiCustomizer)
-            .displayName(displayName)
-            .pathsToMatch(pathPrefix + apiDocsPath)
+            .displayName(spec.displayName())
+            .pathsToMatch(spec.pathPrefix() + apiDocsPath)
             .addOpenApiCustomizer(openApi -> {
                 try {
-                    String content = readExternalOpenApiContent(upstreamUrl + apiDocsPath);
-                    setOpenApiServer(openApi, serverDescription, content);
-                    correctActuatorPath(openApi, actuatorPrefix);
-                    if (rewriteOauth2Urls) {
+                    String content = readExternalOpenApiContent(spec.upstreamUrl() + apiDocsPath);
+                    setOpenApiServer(openApi, spec.serverDescription(), content);
+                    correctActuatorPath(openApi, spec.actuatorPrefix());
+                    if (spec.rewriteOauth2Urls()) {
                         updateOauth2Urls(openApi);
                     }
                 }
@@ -190,6 +188,10 @@ public class OpenApiConfiguration {
                 }
             })
             .build();
+    }
+
+    private record GroupedApiSpec(String group, String displayName, String pathPrefix, String upstreamUrl,
+            String serverDescription, String actuatorPrefix, boolean rewriteOauth2Urls) {
     }
 
     private void correctActuatorPath(OpenAPI openApi, String pathPrefix) {
