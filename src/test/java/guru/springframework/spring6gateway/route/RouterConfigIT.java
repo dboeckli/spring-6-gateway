@@ -3,6 +3,7 @@ package guru.springframework.spring6gateway.route;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import guru.springframework.spring6gateway.test.config.ComposeTestSupport;
 import lombok.extern.slf4j.Slf4j;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,8 +18,14 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.testcontainers.containers.ComposeContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -34,11 +41,34 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles("with_docker_compose")
+@ActiveProfiles("compose")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @AutoConfigureWebTestClient
+@Testcontainers
 @Slf4j
 class RouterConfigIT {
+
+    @Container
+    static final ComposeContainer COMPOSE_CONTAINER = ComposeTestSupport
+        .composeContainer(RouterConfigIT.class, ComposeTestSupport.APP_PROFILE)
+        .withServices(ComposeTestSupport.AUTH_SERVER_SERVICE, ComposeTestSupport.REST_MVC_SERVICE,
+                ComposeTestSupport.REACTIVE_SERVICE, ComposeTestSupport.REACTIVE_MONGO_SERVICE,
+                ComposeTestSupport.DATA_REST_SERVICE)
+        .withExposedService(ComposeTestSupport.AUTH_SERVER_SERVICE, ComposeTestSupport.AUTH_SERVER_PORT,
+                Wait.forListeningPort().withStartupTimeout(Duration.ofMinutes(6)))
+        .withExposedService(ComposeTestSupport.REST_MVC_SERVICE, ComposeTestSupport.REST_MVC_PORT,
+                Wait.forListeningPort().withStartupTimeout(Duration.ofMinutes(6)))
+        .withExposedService(ComposeTestSupport.REACTIVE_SERVICE, ComposeTestSupport.REACTIVE_PORT,
+                Wait.forListeningPort().withStartupTimeout(Duration.ofMinutes(6)))
+        .withExposedService(ComposeTestSupport.REACTIVE_MONGO_SERVICE, ComposeTestSupport.REACTIVE_MONGO_PORT,
+                Wait.forListeningPort().withStartupTimeout(Duration.ofMinutes(6)))
+        .withExposedService(ComposeTestSupport.DATA_REST_SERVICE, ComposeTestSupport.DATA_REST_PORT,
+                Wait.forListeningPort().withStartupTimeout(Duration.ofMinutes(6)));
+
+    @DynamicPropertySource
+    static void registerProperties(DynamicPropertyRegistry registry) {
+        ComposeTestSupport.registerGatewayProperties(registry, COMPOSE_CONTAINER);
+    }
 
     @LocalServerPort
     private int port;
@@ -49,10 +79,14 @@ class RouterConfigIT {
 
     @BeforeEach
     void setup() {
-        checkAppReady("http://localhost:8081"); // spring-6-rest-mvc
-        checkAppReady("http://localhost:8082"); // spring-6-reactive
-        checkAppReady("http://localhost:8083"); // spring-6-reactive-mongo
-        checkAppReady("http://localhost:8084"); // spring-6-data-rest
+        checkAppReady(ComposeTestSupport.serviceUrl(COMPOSE_CONTAINER, ComposeTestSupport.REST_MVC_SERVICE,
+                ComposeTestSupport.REST_MVC_PORT)); // spring-6-rest-mvc
+        checkAppReady(ComposeTestSupport.serviceUrl(COMPOSE_CONTAINER, ComposeTestSupport.REACTIVE_SERVICE,
+                ComposeTestSupport.REACTIVE_PORT)); // spring-6-reactive
+        checkAppReady(ComposeTestSupport.serviceUrl(COMPOSE_CONTAINER, ComposeTestSupport.REACTIVE_MONGO_SERVICE,
+                ComposeTestSupport.REACTIVE_MONGO_PORT)); // spring-6-reactive-mongo
+        checkAppReady(ComposeTestSupport.serviceUrl(COMPOSE_CONTAINER, ComposeTestSupport.DATA_REST_SERVICE,
+                ComposeTestSupport.DATA_REST_PORT)); // spring-6-data-rest
         this.webClient = WebClient.create("http://localhost:" + port);
         this.authToken = getAuthToken();
     }
