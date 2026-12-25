@@ -228,9 +228,10 @@ class OpenApiConfigurationTest {
         GroupedOpenApi group = configuration.mvcRestApi(configuration.customGlobalHeaderOpenApiCustomizer());
 
         OpenAPI openApi = targetOpenApi();
+        List<OpenApiCustomizer> customizers = List.copyOf(group.getOpenApiCustomizers());
+        OpenApiCustomizer externalSpecCustomizer = customizers.getLast();
 
-        assertThatThrownBy(() -> group.getOpenApiCustomizers().forEach(customizer -> customizer.customise(openApi)))
-            .isInstanceOf(RuntimeException.class)
+        assertThatThrownBy(() -> externalSpecCustomizer.customise(openApi)).isInstanceOf(RuntimeException.class)
             .hasMessageContaining("Failed to load OpenAPI definition.");
     }
 
