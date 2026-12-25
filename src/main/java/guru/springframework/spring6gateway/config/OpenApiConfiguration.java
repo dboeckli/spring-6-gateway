@@ -15,7 +15,6 @@ import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.servers.Server;
 import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springdoc.core.customizers.GlobalOpenApiCustomizer;
 import org.springdoc.core.customizers.OpenApiCustomizer;
@@ -25,14 +24,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClient;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
 import java.net.URI;
-import java.net.URL;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,11 +47,12 @@ import static org.springdoc.core.utils.Constants.DEFAULT_API_DOCS_URL;
                 refreshUrl = "will be replaced with configured values",
                 scopes = { @OAuthScope(name = "message.read"), @OAuthScope(name = "message.write") })))
 @Configuration
-@RequiredArgsConstructor
 @Slf4j
 public class OpenApiConfiguration {
 
     private final BuildProperties buildProperties;
+
+    private final RestClient restClient;
 
     @Value("${security.authorization-url-for-openapi}")
     private String authorizationUrl;
@@ -91,6 +90,11 @@ public class OpenApiConfiguration {
 
     public static final String SECURITY_SCHEME_NAME = "Bearer Authentication";
 
+    public OpenApiConfiguration(BuildProperties buildProperties) {
+        this.buildProperties = buildProperties;
+        this.restClient = createRestClient();
+    }
+
     @PostConstruct
     public void init() {
         if (apiDocsPath == null || apiDocsPath.trim().isEmpty()) {
@@ -109,152 +113,77 @@ public class OpenApiConfiguration {
 
     @Bean
     public OpenApiCustomizer customGlobalHeaderOpenApiCustomizer() {
-        log.info("### authorizationUrl: " + authorizationUrl);
-        log.info("### tokenUrl: " + authorizationUrl);
-        log.info("### refreshUrl: " + authorizationUrl);
+        log.info("### authorizationUrl: {}", authorizationUrl);
+        log.info("### tokenUrl: {}", tokenUrl);
+        log.info("### refreshUrl: {}", refreshUrl);
 
-        log.info("### apiDocsPath: " + apiDocsPath);
+        log.info("### apiDocsPath: {}", apiDocsPath);
 
-        log.info("### mvcUrl: " + mvcUrl);
-        log.info("### authServerUrl: " + authServerUrl);
-        log.info("### reactiveMongoUrl: " + reactiveMongoUrl);
-        log.info("### reactiveUrl: " + reactiveUrl);
-        log.info("### dataRestUrl: " + dataRestUrl);
+        log.info("### mvcUrl: {}", mvcUrl);
+        log.info("### authServerUrl: {}", authServerUrl);
+        log.info("### reactiveMongoUrl: {}", reactiveMongoUrl);
+        log.info("### reactiveUrl: {}", reactiveUrl);
+        log.info("### dataRestUrl: {}", dataRestUrl);
 
         return openApi -> {
             io.swagger.v3.oas.models.info.Info info = openApi.getInfo();
             info.setTitle(buildProperties.getName());
             info.setVersion(buildProperties.getVersion());
-
-            // Update OAuth URLs
-            openApi.getComponents()
-                .getSecuritySchemes()
-                .values()
-                .stream()
-                .filter(scheme -> scheme.getType() == io.swagger.v3.oas.models.security.SecurityScheme.Type.OAUTH2)
-                .forEach(scheme -> {
-                    io.swagger.v3.oas.models.security.OAuthFlows flows = scheme.getFlows();
-                    if (flows.getClientCredentials() != null) {
-                        flows.getClientCredentials()
-                            .authorizationUrl(authorizationUrl)
-                            .tokenUrl(tokenUrl)
-                            .refreshUrl(refreshUrl);
-                    }
-                });
+            updateOauth2Urls(openApi);
         };
     }
 
     @Bean
     public GroupedOpenApi mvcRestApi(
             @Qualifier("customGlobalHeaderOpenApiCustomizer") OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
-        return GroupedOpenApi.builder()
-            .group("spring-6-rest-mvc")
-            .addOpenApiCustomizer(customGlobalHeaderOpenApiCustomizer)
-            .displayName("Spring 6 Rest MVC Rest-API")
-            .pathsToMatch("/api/v1" + apiDocsPath)
-            .addOpenApiCustomizer(openApi -> {
-                try {
-                    URI restMvcOpenApiUri = URI.create(mvcUrl + apiDocsPath);
-                    URL restMvcOpenApiUrl = restMvcOpenApiUri.toURL();
-                    StringBuilder content = readExternalOpenApiContent(restMvcOpenApiUrl);
-                    setOpenApiServer(openApi, "Rest MVC", content);
-                    correctActuatorPath(openApi, "/api");
-                    setOauth2Url(openApi);
-                }
-                catch (Exception ex) {
-                    throw new RuntimeException("Failed to load OpenAPI definition.", ex);
-                }
-            })
-            .build();
+        return groupedOpenApi("spring-6-rest-mvc", "Spring 6 Rest MVC Rest-API", "/api/v1", mvcUrl, "Rest MVC", "/api",
+                true, customGlobalHeaderOpenApiCustomizer);
     }
 
     @Bean
     public GroupedOpenApi reactiveRestApi(
             @Qualifier("customGlobalHeaderOpenApiCustomizer") OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
-        return GroupedOpenApi.builder()
-            .group("spring-6-reactive")
-            .addOpenApiCustomizer(customGlobalHeaderOpenApiCustomizer)
-            .displayName("Spring 6 Reactive Rest-API")
-            .pathsToMatch("/api/v2" + apiDocsPath)
-            .addOpenApiCustomizer(openApi -> {
-                try {
-                    URI restReactiveOpenApiUri = URI.create(reactiveUrl + apiDocsPath);
-                    URL restReactiveOpenApiUrl = restReactiveOpenApiUri.toURL();
-                    StringBuilder content = readExternalOpenApiContent(restReactiveOpenApiUrl);
-                    setOpenApiServer(openApi, "Rest Reactive", content);
-                    correctActuatorPath(openApi, "/api");
-                    setOauth2Url(openApi);
-                }
-                catch (Exception ex) {
-                    throw new RuntimeException("Failed to load OpenAPI definition.", ex);
-                }
-            })
-            .build();
+        return groupedOpenApi("spring-6-reactive", "Spring 6 Reactive Rest-API", "/api/v2", reactiveUrl,
+                "Rest Reactive", "/api", true, customGlobalHeaderOpenApiCustomizer);
     }
 
     @Bean
     public GroupedOpenApi reactiveMongoRestApi(
             @Qualifier("customGlobalHeaderOpenApiCustomizer") OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
-        return GroupedOpenApi.builder()
-            .group("spring-6-reactive-mongo")
-            .addOpenApiCustomizer(customGlobalHeaderOpenApiCustomizer)
-            .displayName("Spring 6 Reactive Mongo Rest-API")
-            .pathsToMatch("/api/v3" + apiDocsPath)
-            .addOpenApiCustomizer(openApi -> {
-                try {
-                    URI restReactiveMongoOpenApiUri = URI.create(reactiveMongoUrl + apiDocsPath);
-                    URL restReactiveMongoOpenApiUrl = restReactiveMongoOpenApiUri.toURL();
-                    StringBuilder content = readExternalOpenApiContent(restReactiveMongoOpenApiUrl);
-                    setOpenApiServer(openApi, "Rest Reactive Mongo", content);
-                    correctActuatorPath(openApi, "/api");
-                    setOauth2Url(openApi);
-                }
-                catch (Exception ex) {
-                    throw new RuntimeException("Failed to load OpenAPI definition.", ex);
-                }
-            })
-            .build();
+        return groupedOpenApi("spring-6-reactive-mongo", "Spring 6 Reactive Mongo Rest-API", "/api/v3",
+                reactiveMongoUrl, "Rest Reactive Mongo", "/api", true, customGlobalHeaderOpenApiCustomizer);
     }
 
     @Bean
     public GroupedOpenApi dataRestMongoRestApi(
             @Qualifier("customGlobalHeaderOpenApiCustomizer") OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
-        return GroupedOpenApi.builder()
-            .group("spring-6-data-rest")
-            .addOpenApiCustomizer(customGlobalHeaderOpenApiCustomizer)
-            .displayName("Spring 6 Data Rest Rest-API")
-            .pathsToMatch("/api/v4" + apiDocsPath)
-            .addOpenApiCustomizer(openApi -> {
-                try {
-                    URI restDataRestOpenApiUri = URI.create(dataRestUrl + apiDocsPath);
-                    URL restDataRestOpenApiUrl = restDataRestOpenApiUri.toURL();
-                    StringBuilder content = readExternalOpenApiContent(restDataRestOpenApiUrl);
-                    setOpenApiServer(openApi, "Rest Data-Rest", content);
-                    correctActuatorPath(openApi, "/api");
-                    setOauth2Url(openApi);
-                }
-                catch (Exception ex) {
-                    throw new RuntimeException("Failed to load OpenAPI definition.", ex);
-                }
-            })
-            .build();
+        return groupedOpenApi("spring-6-data-rest", "Spring 6 Data Rest Rest-API", "/api/v4", dataRestUrl,
+                "Rest Data-Rest", "/api", true, customGlobalHeaderOpenApiCustomizer);
     }
 
     @Bean
     public GroupedOpenApi authRestApi(
             @Qualifier("customGlobalHeaderOpenApiCustomizer") OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
+        return groupedOpenApi("spring-6-auth-server", "Spring 6 Auth Server Rest-API", "/oauth2/v3", authServerUrl,
+                "Rest Auth Server", "/oauth2", false, customGlobalHeaderOpenApiCustomizer);
+    }
+
+    private GroupedOpenApi groupedOpenApi(String group, String displayName, String pathPrefix, String upstreamUrl,
+            String serverDescription, String actuatorPrefix, boolean rewriteOauth2Urls,
+            OpenApiCustomizer customGlobalHeaderOpenApiCustomizer) {
         return GroupedOpenApi.builder()
-            .group("spring-6-auth-server")
+            .group(group)
             .addOpenApiCustomizer(customGlobalHeaderOpenApiCustomizer)
-            .displayName("Spring 6 Auth Server Rest-API")
-            .pathsToMatch("/oauth2/v3" + apiDocsPath)
+            .displayName(displayName)
+            .pathsToMatch(pathPrefix + apiDocsPath)
             .addOpenApiCustomizer(openApi -> {
                 try {
-                    URI restAuthOpenApiUri = URI.create(authServerUrl + apiDocsPath);
-                    URL restAuthOpenApiUrl = restAuthOpenApiUri.toURL();
-                    StringBuilder content = readExternalOpenApiContent(restAuthOpenApiUrl);
-                    setOpenApiServer(openApi, "Rest Auth Server", content);
-                    correctActuatorPath(openApi, "/oauth2");
+                    String content = readExternalOpenApiContent(upstreamUrl + apiDocsPath);
+                    setOpenApiServer(openApi, serverDescription, content);
+                    correctActuatorPath(openApi, actuatorPrefix);
+                    if (rewriteOauth2Urls) {
+                        updateOauth2Urls(openApi);
+                    }
                 }
                 catch (Exception ex) {
                     throw new RuntimeException("Failed to load OpenAPI definition.", ex);
@@ -282,26 +211,26 @@ public class OpenApiConfiguration {
         }
         if (actuatorPathFound) {
             openApi.setPaths(updatedPaths);
-            log.info("Actuator paths updated for Auth Server");
+            log.info("Actuator paths updated with prefix {}", pathPrefix);
         }
         else {
-            log.info("No Actuator paths found for Auth Server, paths remain unchanged");
+            log.info("No Actuator paths found, paths remain unchanged");
         }
     }
 
-    private void setOpenApiServer(OpenAPI openApi, String description, StringBuilder content) {
-        OpenAPI externalOpenApi = Json.mapper().readValue(content.toString(), OpenAPI.class);
+    private void setOpenApiServer(OpenAPI openApi, String description, String content) {
+        OpenAPI externalOpenApi = Json.mapper().readValue(content, OpenAPI.class);
 
         // Set the correct server URL (configured external URL wins over the runtime port)
         if (externalOpenApi.getServers() != null) {
             externalOpenApi.getServers().clear();
         }
-        String serverUrl = StringUtils.hasText(openApiServerUrl) ? openApiServerUrl
-                : openApi.getServers().getFirst().getUrl();
-        Server server = new Server().url(serverUrl);
-        server.description(description);
-        log.info("Setting openapi server for rest service {}: {}", description, server);
-        externalOpenApi.addServersItem(server);
+        String serverUrl = resolveServerUrl(openApi);
+        if (StringUtils.hasText(serverUrl)) {
+            Server server = new Server().url(serverUrl).description(description);
+            log.info("Setting openapi server for rest service {}: {}", description, server);
+            externalOpenApi.addServersItem(server);
+        }
         log.info("set openapi server for rest service done");
 
         openApi.getPaths().putAll(externalOpenApi.getPaths());
@@ -327,23 +256,27 @@ public class OpenApiConfiguration {
         openApi.setServers(externalOpenApi.getServers());
     }
 
-    private StringBuilder readExternalOpenApiContent(URL externalUrl) throws IOException {
-        log.info("Reading openapi definition from rest service: " + externalUrl);
-        HttpURLConnection connection = (HttpURLConnection) externalUrl.openConnection();
-        log.info("Reading openapi definition from rest service done");
-
-        // Read the response
-        StringBuilder content = new StringBuilder();
-        try (BufferedReader in = new BufferedReader(new InputStreamReader(connection.getInputStream()))) {
-            String inputLine;
-            while ((inputLine = in.readLine()) != null) {
-                content.append(inputLine);
-            }
+    private String resolveServerUrl(OpenAPI openApi) {
+        if (StringUtils.hasText(openApiServerUrl)) {
+            return openApiServerUrl;
         }
+        if (openApi.getServers() != null && !openApi.getServers().isEmpty()) {
+            return openApi.getServers().getFirst().getUrl();
+        }
+        return null;
+    }
+
+    private String readExternalOpenApiContent(String externalUrl) {
+        log.info("Reading openapi definition from rest service: {}", externalUrl);
+        String content = restClient.get().uri(URI.create(externalUrl)).retrieve().body(String.class);
+        if (content == null) {
+            throw new IllegalStateException("No OpenAPI definition returned from " + externalUrl);
+        }
+        log.info("Reading openapi definition from rest service done");
         return content;
     }
 
-    private void setOauth2Url(OpenAPI openApi) {
+    private void updateOauth2Urls(OpenAPI openApi) {
         openApi.getComponents()
             .getSecuritySchemes()
             .values()
@@ -352,11 +285,22 @@ public class OpenApiConfiguration {
             .forEach(scheme -> {
                 io.swagger.v3.oas.models.security.OAuthFlows flows = scheme.getFlows();
                 if (flows.getClientCredentials() != null) {
-                    flows.getClientCredentials().tokenUrl(tokenUrl);
-                    flows.getClientCredentials().authorizationUrl(authorizationUrl);
-                    flows.getClientCredentials().refreshUrl(refreshUrl);
+                    flows.getClientCredentials()
+                        .tokenUrl(tokenUrl)
+                        .authorizationUrl(authorizationUrl)
+                        .refreshUrl(refreshUrl);
                 }
             });
+    }
+
+    private static RestClient createRestClient() {
+        HttpClient httpClient = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(Duration.ofSeconds(10));
+        return RestClient.builder().requestFactory(requestFactory).build();
     }
 
 }
