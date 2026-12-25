@@ -72,6 +72,21 @@ class OpenApiConfigurationTest {
             }
             """;
 
+    private static final String SCHEMAS_ONLY_SPEC = """
+            {
+              "openapi": "3.0.1",
+              "info": { "title": "schemas-only", "version": "1" },
+              "paths": {
+                "/beer": { "get": { "responses": { "200": { "description": "ok" } } } }
+              },
+              "components": {
+                "schemas": {
+                  "Beer": { "type": "object", "properties": { "name": { "type": "string" } } }
+                }
+              }
+            }
+            """;
+
     private static WireMockServer server;
 
     @BeforeAll
@@ -223,16 +238,60 @@ class OpenApiConfigurationTest {
     }
 
     @Test
+    void groupCustomizerCreatesComponentsWhenMissingAndNoServerUrlIsAvailable() {
+        stubSpec(SCHEMAS_ONLY_SPEC);
+        OpenApiConfiguration configuration = newConfiguration(server.baseUrl());
+        GroupedOpenApi group = configuration.authRestApi(configuration.customGlobalHeaderOpenApiCustomizer());
+
+        OpenAPI openApi = new OpenAPI().info(new Info().title("old").version("old")).paths(new Paths());
+        externalSpecCustomizer(group).customise(openApi);
+
+        assertThat(openApi.getComponents()).isNotNull();
+        assertThat(openApi.getComponents().getSecuritySchemes()).isNull();
+        assertThat(openApi.getComponents().getSchemas()).containsKey("Beer");
+        assertThat(openApi.getServers()).isNullOrEmpty();
+    }
+
+    @Test
+    void groupCustomizerMergesSchemasIntoExistingComponentsWithEmptyServerList() {
+        stubSpec(SCHEMAS_ONLY_SPEC);
+        OpenApiConfiguration configuration = newConfiguration(server.baseUrl());
+        GroupedOpenApi group = configuration.authRestApi(configuration.customGlobalHeaderOpenApiCustomizer());
+
+        OpenAPI openApi = new OpenAPI().info(new Info().title("old").version("old"))
+            .paths(new Paths())
+            .components(new Components().addSchemas("Existing", new io.swagger.v3.oas.models.media.Schema<>()))
+            .servers(new ArrayList<>());
+        externalSpecCustomizer(group).customise(openApi);
+
+        assertThat(openApi.getComponents().getSchemas()).containsKeys("Existing", "Beer");
+    }
+
+    @Test
+    void groupCustomizerWrapsEmptySpecResponse() {
+        server.stubFor(get(urlEqualTo("/v3/api-docs")).willReturn(aResponse().withStatus(204)));
+        OpenApiConfiguration configuration = newConfiguration(server.baseUrl());
+        GroupedOpenApi group = configuration.mvcRestApi(configuration.customGlobalHeaderOpenApiCustomizer());
+
+        OpenAPI openApi = targetOpenApi();
+
+        assertThatThrownBy(() -> externalSpecCustomizer(group).customise(openApi)).isInstanceOf(RuntimeException.class)
+            .hasMessageContaining("Failed to load OpenAPI definition.");
+    }
+
+    @Test
     void groupCustomizerWrapsFetchErrors() {
         OpenApiConfiguration configuration = newConfiguration("http://127.0.0.1:1");
         GroupedOpenApi group = configuration.mvcRestApi(configuration.customGlobalHeaderOpenApiCustomizer());
 
         OpenAPI openApi = targetOpenApi();
-        List<OpenApiCustomizer> customizers = List.copyOf(group.getOpenApiCustomizers());
-        OpenApiCustomizer externalSpecCustomizer = customizers.getLast();
 
-        assertThatThrownBy(() -> externalSpecCustomizer.customise(openApi)).isInstanceOf(RuntimeException.class)
+        assertThatThrownBy(() -> externalSpecCustomizer(group).customise(openApi)).isInstanceOf(RuntimeException.class)
             .hasMessageContaining("Failed to load OpenAPI definition.");
+    }
+
+    private OpenApiCustomizer externalSpecCustomizer(GroupedOpenApi group) {
+        return List.copyOf(group.getOpenApiCustomizers()).getLast();
     }
 
     private void stubSpec(String body) {
